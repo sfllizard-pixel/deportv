@@ -1,5 +1,5 @@
 {
-  "version": "0.5.0",
-  "apk": "DeporTV-0.5.0.apk",
-  "notes": "Novedades:\n- Canales favoritos: mantén OK sobre un canal para añadirlo. Salen en ★ Favoritos y en la portada\n- Menús más fluidos: al mantener pulsada una flecha ya no se acumulan movimientos\n- La lista de canales cambia cuando te paras en una categoría, no en cada paso\n- Los logos se guardan en la tele y no se vuelven a descargar\n- Al volver a una fila de la portada, vuelves a la tarjeta donde estabas"
+  "version": "0.5.1",
+  "apk": "DeporTV-0.5.1.apk",
+  "notes": "Corrección:\n- Arreglado el cierre de la app al pasar de las categorías a los canales\n- Al volver de los canales (←) vuelves a la categoría elegida\n- Si alguna vez la app se cierra por un error, al abrirla te enseñará el motivo para poder arreglarlo"
 }

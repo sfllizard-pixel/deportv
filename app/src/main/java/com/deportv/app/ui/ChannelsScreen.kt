@@ -10,9 +10,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -48,19 +54,22 @@ fun ChannelsScreen(vm: AppViewModel) {
     val now = vm.now
 
     // Agrupado una sola vez por lista de canales
-    val grouped = remember(all) { all.groupBy { it.categoryId ?: "" } }
-    val sports = remember(all) { all.filter { EventBuilder.isSportName(it.categoryName) || EventBuilder.isSportName(it.name) } }
+    // Sin repetidos: algunos proveedores repiten el mismo canal y una lista con claves
+    // duplicadas cierra la app.
+    val grouped = remember(all) { all.groupBy { it.categoryId ?: "" }.mapValues { (_, v) -> v.distinctBy { it.streamId } } }
+    val sports = remember(all) { all.filter { EventBuilder.isSportName(it.categoryName) || EventBuilder.isSportName(it.name) }.distinctBy { it.streamId } }
     val cats = remember(all) {
         val order = LinkedHashMap<String, String>()
         all.forEach { c -> val id = c.categoryId ?: ""; if (id !in order) order[id] = c.categoryName.ifBlank { "Sin categoría" } }
-        listOf(CatEntry(SPORTS_CAT, "🏆 Deportes", sports.size)) + order.map { (id, name) -> CatEntry(id, name, grouped[id]?.size ?: 0) }
+        listOf(CatEntry(SPORTS_CAT, "🏆 Deportes", sports.size)) + order.map { (id, name) -> CatEntry("c:$id", name, grouped[id]?.size ?: 0) }
     }
 
     val favs = vm.favoriteIds
-    val favList = remember(favs, all) { vm.favoriteChannels }
+    val favList = remember(favs, all) { vm.favoriteChannels.distinctBy { it.streamId } }
     val allCats = remember(cats, favList.size) { listOf(CatEntry(FAV_CAT, "★ Favoritos", favList.size)) + cats }
 
-    var selected by remember { mutableStateOf(vm.settings.lastCategory?.takeIf { id -> id == FAV_CAT || cats.any { it.id == id } }
+    var selected by remember { mutableStateOf(vm.settings.lastCategory?.let { if (it == FAV_CAT || it == SPORTS_CAT || it.startsWith("c:")) it else "c:$it" }
+        ?.takeIf { id -> id == FAV_CAT || cats.any { it.id == id } }
         ?: if (vm.favoriteIds.isNotEmpty()) FAV_CAT else SPORTS_CAT) }
     // Al pasar por las categorías la lista de la derecha cambia cuando te paras (no en cada paso)
     var focusedCat by remember { mutableStateOf(selected) }
@@ -68,13 +77,16 @@ fun ChannelsScreen(vm: AppViewModel) {
         if (focusedCat != selected) { delay(220); selected = focusedCat; vm.settings.lastCategory = focusedCat }
     }
     val list = remember(selected, all, favList) {
-        when (selected) { FAV_CAT -> favList; SPORTS_CAT -> sports; else -> grouped[selected].orEmpty() }
+        when (selected) { FAV_CAT -> favList; SPORTS_CAT -> sports; else -> grouped[selected.removePrefix("c:")].orEmpty() }
     }
 
     val catState = rememberLazyListState(initialFirstVisibleItemIndex = allCats.indexOfFirst { it.id == selected }.coerceAtLeast(0))
     val chState = rememberLazyListState()
     val selectedCatFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { selectedCatFocus.requestFocus() } }
+    val firstChannelFocus = remember { FocusRequester() }
+    var selRowAttached by remember { mutableStateOf(false) }
+    var focusFirstChannel by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { withFrameNanos { }; if (selRowAttached) runCatching { selectedCatFocus.requestFocus() } }
 
     Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 40.dp, vertical = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -97,9 +109,22 @@ fun ChannelsScreen(vm: AppViewModel) {
 
         Row(Modifier.fillMaxSize()) {
             // ---------- Categorías ----------
-            LazyColumn(Modifier.width(270.dp).fillMaxHeight().focusRestorer(), state = catState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(Modifier.width(270.dp).fillMaxHeight()
+                // Al volver desde los canales (←) el foco va a la categoría elegida, no a la más cercana
+                .focusProperties { enter = { if (selRowAttached) selectedCatFocus else FocusRequester.Default } }
+                .focusGroup()
+                .onPreviewKeyEvent { ev ->
+                    // Pulsar → con una categoría "pendiente": se aplica YA y el foco va al primer canal
+                    // de la lista nueva (antes entraba en la lista vieja justo cuando se cambiaba).
+                    if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight && focusedCat != selected) {
+                        selected = focusedCat; vm.settings.lastCategory = focusedCat
+                        focusFirstChannel = true
+                        true
+                    } else false
+                }, state = catState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(allCats, key = { _, c -> c.id }) { _, c ->
                     val isSel = c.id == selected
+                    if (isSel) DisposableEffect(Unit) { selRowAttached = true; onDispose { selRowAttached = false } }
                     Surface(
                         onClick = { focusedCat = c.id; selected = c.id; vm.settings.lastCategory = c.id },
                         modifier = Modifier.fillMaxWidth()
@@ -126,10 +151,18 @@ fun ChannelsScreen(vm: AppViewModel) {
                 Text("Aún no tienes favoritos.\nEntra en una categoría y mantén pulsado OK sobre un canal para añadirlo.",
                     color = Color.White.copy(alpha = .6f), fontSize = 17.sp, modifier = Modifier.padding(16.dp))
             }
-            LaunchedEffect(selected) { chState.scrollToItem(0) }
-            LazyColumn(Modifier.weight(1f).fillMaxHeight().focusRestorer(), state = chState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LaunchedEffect(selected) {
+                runCatching { chState.scrollToItem(0) }
+                if (focusFirstChannel) {
+                    withFrameNanos { }
+                    if (list.isNotEmpty()) runCatching { firstChannelFocus.requestFocus() }
+                    focusFirstChannel = false
+                }
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = chState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(list, key = { _, c -> c.streamId }) { i, ch ->
                     ChannelRow(vm, ch, i + 1, now, isFav = ch.streamId in favs,
+                        modifier = if (i == 0) Modifier.focusRequester(firstChannelFocus) else Modifier,
                         onLongClick = {
                             val added = vm.toggleFavorite(ch)
                             android.widget.Toast.makeText(ctx, if (added) "★ ${ch.name} añadido a favoritos" else "${ch.name} quitado de favoritos", android.widget.Toast.LENGTH_SHORT).show()
@@ -141,7 +174,7 @@ fun ChannelsScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun ChannelRow(vm: AppViewModel, ch: Channel, number: Int, now: Long, isFav: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
+private fun ChannelRow(vm: AppViewModel, ch: Channel, number: Int, now: Long, isFav: Boolean, modifier: Modifier = Modifier, onLongClick: () -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val epg by vm.nowNext(ch.streamId)
 
@@ -154,7 +187,7 @@ private fun ChannelRow(vm: AppViewModel, ch: Channel, number: Int, now: Long, is
 
     Surface(
         onClick = onClick, onLongClick = onLongClick,
-        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color(0xFF151C23), focusedContainerColor = Color(0xFF243140)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),

@@ -14,9 +14,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -82,7 +80,7 @@ fun HomeScreen(vm: AppViewModel, listState: LazyListState = rememberLazyListStat
     val tomorrow = rows.tomorrow
     val others = rows.others
     val favIds = vm.favoriteIds
-    val favChannels = remember(favIds, vm.channels) { vm.favoriteChannels }
+    val favChannels = remember(favIds, vm.channels) { vm.favoriteChannels.distinctBy { it.streamId } }
     LaunchedEffect(favChannels, now / 600_000) { favChannels.forEach { vm.ensureNowNext(it) } }
 
     val heroFocus = remember { FocusRequester() }
@@ -182,24 +180,22 @@ private fun Hero(e: SportEvent, now: Long, modifier: Modifier, onClick: () -> Un
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Row_(title: String, events: List<SportEvent>, now: Long, onEvent: (SportEvent) -> Unit) {
     Column(Modifier.padding(top = 28.dp)) {
         Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 48.dp, bottom = 10.dp))
-        LazyRow(Modifier.focusRestorer(), contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             items(events, key = { it.key }) { e -> EventCard(e, now) { onEvent(e) } }
         }
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun FavRow(vm: AppViewModel, favs: List<Channel>, now: Long) {
     val ctx = LocalContext.current
     Column(Modifier.padding(top = 28.dp)) {
         Text("★ Tus canales", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFD54F), modifier = Modifier.padding(start = 48.dp, bottom = 10.dp))
-        LazyRow(Modifier.focusRestorer(), contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             itemsIndexed(favs, key = { _, c -> c.streamId }) { i, ch ->
                 val epg by vm.nowNext(ch.streamId)
                 val cur = epg?.firstOrNull { now in it.start until it.stop }

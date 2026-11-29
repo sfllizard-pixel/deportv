@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
                 val ctx = LocalContext.current
                 var picking by remember { mutableStateOf<SportEvent?>(null) }
                 var updateDismissed by remember { mutableStateOf<String?>(null) }
+                var crash by remember { mutableStateOf(CrashLog.take(ctx)) }
                 // Se conserva la posición de la portada al ir y volver de otras pantallas
                 val homeList = rememberLazyListState()
                 val open: (SportEvent) -> Unit = { e ->
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
                     if (updateDismissed != rel.version && picking == null && vm.screen != Screen.SETUP)
                         UpdateDialog(vm) { updateDismissed = rel.version }
                 }
+                crash?.let { CrashDialog(it) { crash = null } }
                 picking?.let { e ->
                     ChannelPicker(e, onPick = { c -> picking = null; play(ctx, vm.settings, e, c) }, onDismiss = { picking = null })
                 }

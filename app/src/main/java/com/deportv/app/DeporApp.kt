@@ -16,6 +16,11 @@ import java.util.concurrent.TimeUnit
  *  - Se decodifican en RGB565 (la mitad de memoria) y sin fundido.
  */
 class DeporApp : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        CrashLog.install(this)
+    }
+
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .okHttpClient {
             OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()

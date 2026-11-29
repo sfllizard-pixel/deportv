@@ -250,3 +250,22 @@ fun UpdateDialog(vm: AppViewModel, onDismiss: () -> Unit) {
         }
     }
 }
+
+
+/** Error de la última vez que se cerró la app (para poder hacerle una foto). */
+@Composable
+fun CrashDialog(text: String, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF1A2129)).padding(24.dp).widthIn(min = 560.dp, max = 860.dp)) {
+            Text("La última vez DeporTV se cerró por un error", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFC107))
+            Text("Hazle una foto a esta pantalla y pásamela para arreglarlo.", fontSize = 14.sp, color = Color.White.copy(alpha = .7f))
+            Spacer(Modifier.height(12.dp))
+            Text(text.lineSequence().take(18).joinToString("\n"), fontSize = 11.sp, color = Color.White, lineHeight = 13.sp,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF0E1318)).padding(10.dp))
+            Spacer(Modifier.height(14.dp))
+            val f = remember { FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { f.requestFocus() } }
+            Button(onClick = onDismiss, modifier = Modifier.focusRequester(f)) { Text("Cerrar") }
+        }
+    }
+}
