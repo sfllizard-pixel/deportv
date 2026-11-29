@@ -10,10 +10,15 @@ object EventBuilder {
         "ppv", "events", "eventos", "nba", "acb", "tenis", "golf"
     )
 
-    fun isSportName(name: String): Boolean {
-        val n = Relevance.norm(name)
-        return sportWords.any { w -> Regex("(^|[^a-z0-9])" + Regex.escape(w) + "($|[^a-z0-9])").containsMatchIn(n) }
-    }
+    private val sportPattern = Regex("(?:^|[^a-z0-9])(?:" + sportWords.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } + ")(?:$|[^a-z0-9])")
+    private val rFhd = Regex("fhd|1080")
+    private val rHd = Regex("(^|[^a-z])hd($|[^a-z])|720")
+    private val r4k = Regex("4k|uhd")
+    private val rSd = Regex("(^|[^a-z])sd($|[^a-z])")
+    private val rLive = Regex("\\((d|directo|en directo|live)\\)|\\b(directo|en directo|live)\\b")
+    private val rNonAlnum = Regex("[^a-z0-9]+")
+
+    fun isSportName(name: String): Boolean = sportPattern.containsMatchIn(Relevance.norm(name))
 
     fun selectChannels(all: List<Channel>, chosenCategories: Set<String>): List<Channel> =
         if (chosenCategories.isNotEmpty()) all.filter { it.categoryId in chosenCategories }
@@ -23,17 +28,17 @@ object EventBuilder {
     fun qualityRank(name: String): Int {
         val n = Relevance.norm(name)
         return when {
-            Regex("fhd|1080").containsMatchIn(n) -> 0
-            Regex("(^|[^a-z])hd($|[^a-z])|720").containsMatchIn(n) -> 1
-            Regex("4k|uhd").containsMatchIn(n) -> 2
-            Regex("(^|[^a-z])sd($|[^a-z])").containsMatchIn(n) -> 4
+            rFhd.containsMatchIn(n) -> 0
+            rHd.containsMatchIn(n) -> 1
+            r4k.containsMatchIn(n) -> 2
+            rSd.containsMatchIn(n) -> 4
             else -> 3
         }
     }
 
     private fun cleanTitle(t: String) = Relevance.norm(t)
-        .replace(Regex("\\((d|directo|en directo|live)\\)|\\b(directo|en directo|live)\\b"), "")
-        .replace(Regex("[^a-z0-9]+"), " ").trim()
+        .replace(rLive, "")
+        .replace(rNonAlnum, " ").trim()
 
     fun build(
         programs: List<Program>,
@@ -60,11 +65,22 @@ object EventBuilder {
         }
     }
 
-    /** Recalcula la puntuación (directo/próximo cambia con la hora). */
-    fun rescore(events: List<SportEvent>, favorites: List<String>, now: Long): List<SportEvent> =
-        events.mapNotNull { e ->
-            val r = Relevance.classify(e.title, e.desc, e.channels.firstOrNull()?.name ?: "", favorites, e.start, e.stop, now)
-                ?: return@mapNotNull null
-            e.copy(score = r.score, sport = r.sport, competition = r.competition, isReplay = r.isReplay)
+    /** Clasificación sin la parte horaria, guardada por evento: solo cambia si cambian los favoritos. */
+    private val memo = java.util.concurrent.ConcurrentHashMap<String, Relevance.Result>()
+    private val NONE = Relevance.Result(Sport.OTRO, null, Int.MIN_VALUE, false)
+    @Volatile private var memoFavs: List<String> = emptyList()
+
+    /** Recalcula la puntuación (directo/próximo cambia con la hora). Rápido: usa la caché. */
+    fun rescore(events: List<SportEvent>, favorites: List<String>, now: Long): List<SportEvent> {
+        if (favorites != memoFavs || memo.size > 5000) { memo.clear(); memoFavs = favorites }
+        return events.mapNotNull { e ->
+            val chName = e.channels.firstOrNull()?.name ?: ""
+            val base = memo.getOrPut(e.title + "\u0000" + e.desc + "\u0000" + chName) {
+                Relevance.classify(e.title, e.desc, chName, favorites) ?: NONE
+            }
+            if (base === NONE) return@mapNotNull null
+            e.copy(score = base.score + Relevance.timeBonus(e.start, e.stop, now),
+                sport = base.sport, competition = base.competition, isReplay = base.isReplay)
         }.sortedByDescending { it.score }
+    }
 }

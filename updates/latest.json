@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0",
-  "apk": "DeporTV-0.2.0.apk",
-  "notes": "- Programación deportiva (fútbol, F1, MotoGP...) de tu IPTV\n- Portada con los eventos de hoy por relevancia\n- Reproductor propio con cambio de canal ▲▼\n- Modo launcher opcional\n- NUEVO: actualización automática"
+  "version": "0.3.0",
+  "apk": "DeporTV-0.3.0.apk",
+  "notes": "Más fluida:\n- Volver atrás es instantáneo (antes se congelaba)\n- Salir del reproductor ya no se queda pillado\n- Al volver, el foco vuelve al botón que pulsaste\n- La portada recuerda dónde estabas\n- El botón Atrás en Ajustes también guarda"
 }

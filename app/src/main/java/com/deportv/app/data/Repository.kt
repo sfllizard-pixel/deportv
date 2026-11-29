@@ -24,10 +24,11 @@ class Repository(private val ctx: Context, val settings: Settings) {
 
         progress("Descargando categorías…")
         val cats = client.categories()
-        saveCategories(cats)
+        withContext(Dispatchers.IO) { saveCategories(cats) }
         progress("Descargando canales…")
         val all = client.channels(cats.associate { it.id to it.name })
-        val selected = EventBuilder.selectChannels(all, settings.categoryIds)
+        val chosen = settings.categoryIds
+        val selected = withContext(Dispatchers.Default) { EventBuilder.selectChannels(all, chosen) }
         val nameByEpg = selected.filter { it.epgId != null }
             .associate { it.epgId!!.lowercase() to it.name }
         val keep: (Program) -> Boolean = { p ->
@@ -48,10 +49,14 @@ class Repository(private val ctx: Context, val settings: Settings) {
         }
 
         progress("Ordenando eventos…")
-        val events = EventBuilder.build(programs, selected, favs, now)
+        val progs = programs
+        val (events, sorted) = withContext(Dispatchers.Default) {
+            val ev = EventBuilder.build(progs, selected, favs, now)
+            ev to EventBuilder.rescore(ev, favs, now)
+        }
         withContext(Dispatchers.IO) { saveEvents(events) }
         settings.lastRefresh = now
-        return RefreshResult(EventBuilder.rescore(events, favs, now), selected.size, fallback)
+        return RefreshResult(sorted, selected.size, fallback)
     }
 
     suspend fun cached(): List<SportEvent> = withContext(Dispatchers.IO) {

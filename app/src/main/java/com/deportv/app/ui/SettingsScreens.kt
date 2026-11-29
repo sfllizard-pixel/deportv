@@ -2,6 +2,7 @@ package com.deportv.app.ui
 
 import android.content.ComponentName
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -10,6 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -84,14 +87,20 @@ fun SettingsScreen(vm: AppViewModel) {
         mutableStateOf(ctx.packageManager.getComponentEnabledSetting(launcherAlias) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
     }
 
+    val saveAndBack: () -> Unit = {
+        s.favoriteTeams = fav; s.internalPlayer = internal; s.categoryIds = chosen
+        s.config?.let { s.config = it.copy(format = format) }
+        vm.reorder(force = true); vm.screen = Screen.HOME
+    }
+    // El botón Atrás del mando también guarda
+    BackHandler(onBack = saveAndBack)
+    val backFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { backFocus.requestFocus() } }
+
     LazyColumn(Modifier.fillMaxSize().background(Bg), contentPadding = PaddingValues(48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = {
-                    s.favoriteTeams = fav; s.internalPlayer = internal; s.categoryIds = chosen
-                    s.config?.let { s.config = it.copy(format = format) }
-                    vm.reorder(); vm.screen = Screen.HOME
-                }) { Text("← Guardar y volver") }
+                Button(modifier = Modifier.focusRequester(backFocus), onClick = saveAndBack) { Text("← Guardar y volver") }
                 Spacer(Modifier.width(24.dp))
                 Text("Ajustes", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }

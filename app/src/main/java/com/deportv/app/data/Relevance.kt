@@ -8,13 +8,22 @@ import java.text.Normalizer
  */
 object Relevance {
 
-    fun norm(s: String): String =
-        Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
+    private val accents = Regex("\\p{Mn}+")
 
-    private fun has(text: String, vararg words: String) = words.any { w ->
-        Regex("(^|[^a-z0-9])" + Regex.escape(w) + "($|[^a-z0-9])").containsMatchIn(text)
+    fun norm(s: String): String =
+        accents.replace(Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD), "")
+
+    /**
+     * Las expresiones se compilan UNA vez y se guardan: antes se creaban cientos en cada
+     * evento y en la Mi Box congelaba la pantalla al volver atrás.
+     */
+    private val cache = java.util.concurrent.ConcurrentHashMap<List<String>, Regex>()
+
+    private fun pattern(words: List<String>): Regex = cache.getOrPut(words) {
+        Regex("(?:^|[^a-z0-9])(?:" + words.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } + ")(?:$|[^a-z0-9])")
     }
+
+    private fun has(text: String, vararg words: String) = pattern(words.asList()).containsMatchIn(text)
 
     // ---------- Palabras clave ----------
     private val replayWords = arrayOf(
@@ -59,6 +68,7 @@ object Relevance {
     )
     private val bigTeams = arrayOf("real madrid", "barcelona", "barca", "atletico de madrid", "atletico")
 
+    private val replayMark = Regex("\\(r\\)|\\[r\\]")
     private val matchPattern = Regex("\\S+.*\\s(-|vs\\.?|v|–|x)\\s.*\\S+")
 
     data class Result(val sport: Sport, val competition: String?, val score: Int, val isReplay: Boolean)
@@ -80,7 +90,7 @@ object Relevance {
         val c = norm(channelName)
         val td = "$t $d"
 
-        val replay = has(t, *replayWords) || Regex("\\(r\\)|\\[r\\]").containsMatchIn(t)
+        val replay = has(t, *replayWords) || replayMark.containsMatchIn(t)
         val live = has(t, *liveWords) || has(d, "en directo", "directo")
         val isMatch = matchPattern.containsMatchIn(t)
 
@@ -121,14 +131,14 @@ object Relevance {
             has(td, *tenis) -> { sport = Sport.TENIS; score = 35; competition = null }
             else -> {
                 competition = competitions.entries.firstOrNull { (_, words) -> has(td, *words) }?.key
-                val teamHit = spanishTeams.any { has(t, it) }
+                val teamHit = pattern(spanishTeams).containsMatchIn(t)
                 val genericHit = has(td, *footballGeneric)
                 val sportsChannel = has(c, "laliga", "dazn", "futbol", "gol", "champions", "liga de campeones",
                     "m+", "movistar", "deportes", "sport", "sports", "bein", "eurosport", "espn", "tnt", "teledeporte", "esport3")
                 if (competition == null && !teamHit && !genericHit && !(isMatch && sportsChannel)) {
                     // Deporte genérico en canal deportivo (ciclismo, golf...) o nada
                     if (sportsChannel && (live || isMatch)) {
-                        return Result(Sport.OTRO, null, 20 + (if (live) 10 else 0), replay)
+                        return Result(Sport.OTRO, null, 20 + (if (live) 10 else 0) + timeBonus(start, stop, now), replay)
                     }
                     return null
                 }
@@ -144,19 +154,25 @@ object Relevance {
                     null -> 0
                     else -> -5
                 }
-                if (bigTeams.any { has(t, it) }) score += 15
+                if (has(t, *bigTeams)) score += 15
                 if (isMatch) score += 10 else score -= 25 // programas sobre fútbol que no son partido
             }
         }
 
-        if (favoriteTeams.any { it.isNotBlank() && has(t, norm(it.trim())) }) score += 60
+        val favs = favoriteTeams.mapNotNull { f -> norm(f.trim()).takeIf { it.isNotEmpty() } }
+        if (favs.isNotEmpty() && pattern(favs).containsMatchIn(t)) score += 60
         if (live) score += 10
         if (replay) score -= 90
-        if (start > 0 && stop > 0) {
-            if (now in start until stop) score += 25
-            else if (start > now && start - now < 3 * 3600_000L) score += 10
-            else if (stop < now) score -= 50
-        }
+        score += timeBonus(start, stop, now)
         return Result(sport, competition, score, replay)
+    }
+
+    /** Parte de la puntuación que depende de la hora (en directo / empieza pronto / ya pasó). */
+    fun timeBonus(start: Long, stop: Long, now: Long): Int = when {
+        start <= 0 || stop <= 0 -> 0
+        now in start until stop -> 25
+        start > now && start - now < 3 * 3600_000L -> 10
+        stop < now -> -50
+        else -> 0
     }
 }

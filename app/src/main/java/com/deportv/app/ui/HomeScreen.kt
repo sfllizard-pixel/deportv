@@ -6,6 +6,8 @@ import android.graphics.drawable.Drawable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
@@ -40,30 +42,65 @@ fun loadTvApps(ctx: Context): List<TvApp> {
         .sortedBy { it.label.lowercase() }
 }
 
-@Composable
-fun HomeScreen(vm: AppViewModel, onEvent: (SportEvent) -> Unit) {
-    val now = vm.now
-    val ctx = LocalContext.current
-    val apps = remember { loadTvApps(ctx) }
+/** Filas de la portada, calculadas de una vez. */
+data class HomeRows(
+    val hero: SportEvent?, val live: List<SportEvent>, val futbolHoy: List<SportEvent>,
+    val motor: List<SportEvent>, val tomorrow: List<SportEvent>, val others: List<SportEvent>
+) {
+    companion object {
+        fun from(events: List<SportEvent>, now: Long): HomeRows {
+            val visible = events.filter { !it.isReplay && it.stop > now && it.score > 40 }
+            val today = visible.filter { dayIndex(it.start, now) <= 0 || it.isLive(now) }
+            return HomeRows(
+                hero = today.firstOrNull() ?: visible.firstOrNull(),
+                live = visible.filter { it.isLive(now) },
+                futbolHoy = today.filter { it.sport == Sport.FUTBOL && !it.isLive(now) }.sortedBy { it.start },
+                motor = visible.filter { (it.sport == Sport.F1 || it.sport == Sport.MOTOGP) && dayIndex(it.start, now) <= 2 }.sortedBy { it.start },
+                tomorrow = visible.filter { dayIndex(it.start, now) == 1 && it.sport == Sport.FUTBOL }.sortedByDescending { it.score },
+                others = today.filter { it.sport !in setOf(Sport.FUTBOL, Sport.F1, Sport.MOTOGP) }
+            )
+        }
+    }
+}
 
-    val visible = vm.events.filter { !it.isReplay && it.stop > now && it.score > 40 }
-    val today = visible.filter { dayIndex(it.start, now) <= 0 || it.isLive(now) }
-    val hero = today.firstOrNull() ?: visible.firstOrNull()
-    val live = visible.filter { it.isLive(now) }
-    val futbolHoy = today.filter { it.sport == Sport.FUTBOL && !it.isLive(now) }.sortedBy { it.start }
-    val motor = visible.filter { (it.sport == Sport.F1 || it.sport == Sport.MOTOGP) && dayIndex(it.start, now) <= 2 }
-        .sortedBy { it.start }
-    val tomorrow = visible.filter { dayIndex(it.start, now) == 1 && it.sport == Sport.FUTBOL }.sortedByDescending { it.score }
-    val others = today.filter { it.sport !in setOf(Sport.FUTBOL, Sport.F1, Sport.MOTOGP) }
+@Composable
+fun HomeScreen(vm: AppViewModel, listState: LazyListState = rememberLazyListState(), onEvent: (SportEvent) -> Unit) {
+    val now = vm.now
+    val events = vm.events
+    val apps = vm.tvApps
+
+    // Las filas solo se recalculan cuando cambian los eventos o el minuto, no en cada redibujado
+    val rows = remember(events, now) { HomeRows.from(events, now) }
+    val hero = rows.hero
+    val live = rows.live
+    val futbolHoy = rows.futbolHoy
+    val motor = rows.motor
+    val tomorrow = rows.tomorrow
+    val others = rows.others
 
     val heroFocus = remember { FocusRequester() }
+    val guideFocus = remember { FocusRequester() }
+    val settingsFocus = remember { FocusRequester() }
 
-    LazyColumn(Modifier.fillMaxSize().background(Bg), contentPadding = PaddingValues(bottom = 40.dp)) {
-        item { TopBar(vm) }
-        if (hero != null) item {
+    // Al volver de Programación/Ajustes, el foco vuelve al botón que se pulsó
+    LaunchedEffect(Unit) {
+        when (vm.returnFocus) {
+            Screen.GUIDE -> runCatching { guideFocus.requestFocus() }
+            Screen.SETTINGS -> runCatching { settingsFocus.requestFocus() }
+            else -> {}
+        }
+        vm.returnFocus = null
+    }
+
+    LazyColumn(Modifier.fillMaxSize().background(Bg), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
+        item(key = "top") { TopBar(vm, guideFocus, settingsFocus) }
+        if (hero != null) item(key = "hero") {
             Hero(hero, now, Modifier.focusRequester(heroFocus)) { onEvent(hero) }
-            LaunchedEffect(hero.key) { runCatching { heroFocus.requestFocus() } }
-        } else item {
+            // Solo se enfoca la primera vez (o si cambia el evento principal), no al volver
+            LaunchedEffect(hero.key) {
+                if (vm.heroFocusedKey != hero.key) { vm.heroFocusedKey = hero.key; runCatching { heroFocus.requestFocus() } }
+            }
+        } else item(key = "empty") {
             Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
                 Text(
                     when {
@@ -75,17 +112,17 @@ fun HomeScreen(vm: AppViewModel, onEvent: (SportEvent) -> Unit) {
                 )
             }
         }
-        if (live.size > 1 || (live.size == 1 && live.first() != hero)) item { Row_("🔴 En directo ahora", live, now, onEvent) }
-        if (futbolHoy.isNotEmpty()) item { Row_("⚽ Fútbol hoy", futbolHoy, now, onEvent) }
-        if (motor.isNotEmpty()) item { Row_("🏁 Motor: F1 y MotoGP", motor, now, onEvent) }
-        if (tomorrow.isNotEmpty()) item { Row_("📅 Mañana", tomorrow, now, onEvent) }
-        if (others.isNotEmpty()) item { Row_("🏆 Otros deportes hoy", others, now, onEvent) }
-        if (apps.isNotEmpty()) item { AppsRow(apps) }
+        if (live.size > 1 || (live.size == 1 && live.first() != hero)) item(key = "live") { Row_("🔴 En directo ahora", live, now, onEvent) }
+        if (futbolHoy.isNotEmpty()) item(key = "futbol") { Row_("⚽ Fútbol hoy", futbolHoy, now, onEvent) }
+        if (motor.isNotEmpty()) item(key = "motor") { Row_("🏁 Motor: F1 y MotoGP", motor, now, onEvent) }
+        if (tomorrow.isNotEmpty()) item(key = "manana") { Row_("📅 Mañana", tomorrow, now, onEvent) }
+        if (others.isNotEmpty()) item(key = "otros") { Row_("🏆 Otros deportes hoy", others, now, onEvent) }
+        if (apps.isNotEmpty()) item(key = "apps") { AppsRow(apps) }
     }
 }
 
 @Composable
-private fun TopBar(vm: AppViewModel) {
+private fun TopBar(vm: AppViewModel, guideFocus: FocusRequester, settingsFocus: FocusRequester) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 48.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("DeporTV", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Accent)
         Spacer(Modifier.width(24.dp))
@@ -95,11 +132,11 @@ private fun TopBar(vm: AppViewModel) {
             Text(vm.progress, fontSize = 14.sp, color = Color.White.copy(alpha = .6f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
         }
         Spacer(Modifier.weight(1f))
-        Button(onClick = { vm.screen = Screen.GUIDE }) { Text("📋 Programación") }
+        Button(onClick = { vm.returnFocus = Screen.GUIDE; vm.screen = Screen.GUIDE }, modifier = Modifier.focusRequester(guideFocus)) { Text("📋 Programación") }
         Spacer(Modifier.width(12.dp))
         Button(onClick = { vm.refresh() }, enabled = !vm.loading) { Text(if (vm.loading) "Actualizando…" else "⟳ Actualizar") }
         Spacer(Modifier.width(12.dp))
-        Button(onClick = { vm.screen = Screen.SETTINGS }) { Text("⚙ Ajustes") }
+        Button(onClick = { vm.returnFocus = Screen.SETTINGS; vm.screen = Screen.SETTINGS }, modifier = Modifier.focusRequester(settingsFocus)) { Text("⚙ Ajustes") }
     }
 }
 

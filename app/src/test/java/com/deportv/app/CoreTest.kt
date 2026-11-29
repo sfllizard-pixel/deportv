@@ -106,4 +106,17 @@ class CoreTest {
         assertFalse(com.deportv.app.update.Updater.isNewer("0.2.0", "0.2.0"))
         assertFalse(com.deportv.app.update.Updater.isNewer("0.1.9", "0.2.0"))
     }
+
+    /** El recálculo con caché debe dar la misma puntuación que el cálculo completo. */
+    @Test fun rescoreMatchesFullClassify() {
+        val progs = EpgParser.parse(xml.byteInputStream(), KXmlParser(),
+            channels.mapNotNull { it.epgId }.toSet(), now - 3600_000, now + 5 * 86_400_000L)
+        val built = EventBuilder.build(progs, channels, listOf("Girona"), now)
+        val later = now + 3 * 3600_000L // 21:00, el partido ya está en directo
+        val fast = EventBuilder.rescore(built, listOf("Girona"), later).associate { it.key to it.score }
+        built.forEach { e ->
+            val full = Relevance.classify(e.title, e.desc, e.channels.first().name, listOf("Girona"), e.start, e.stop, later)!!.score
+            assertEquals(e.title, full, fast[e.key])
+        }
+    }
 }

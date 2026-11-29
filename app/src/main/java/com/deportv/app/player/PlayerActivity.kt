@@ -87,6 +87,7 @@ class PlayerActivity : ComponentActivity() {
 
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                if (exiting) return
                 failures++
                 if (failures < urls.size * 2) {
                     // Primero reintenta en HLS, luego salta al siguiente canal
@@ -107,6 +108,25 @@ class PlayerActivity : ComponentActivity() {
             }
         })
         load()
+
+        // Salida rápida: parar el vídeo (asíncrono) y cerrar YA, sin esperar a liberar el
+        // decodificador en el hilo de la interfaz. La liberación completa va en onDestroy.
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = exitFast()
+        })
+    }
+
+    private var exiting = false
+
+    private fun exitFast() {
+        if (exiting) return
+        exiting = true
+        handler.removeCallbacksAndMessages(null)
+        player.playWhenReady = false
+        player.stop()
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, android.R.anim.fade_out)
     }
 
     private fun load() {
@@ -137,18 +157,26 @@ class PlayerActivity : ComponentActivity() {
                 index = (index + 1) % urls.size; failures = 0; load(); return true
             }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_INFO -> { showOsd(); return true }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { exitFast(); return true }
         }
         return super.onKeyDown(keyCode, event)
     }
 
     override fun onStop() {
         super.onStop()
-        player.pause()
+        if (::player.isInitialized) {
+            player.pause()
+            if (isFinishing) player.stop()
+        }
     }
 
     override fun onStart() {
         super.onStart()
-        if (::player.isInitialized) player.play()
+        if (::player.isInitialized && !exiting) {
+            // Directo: al volver, saltar al momento actual en vez de reanudar con retraso
+            if (player.isCurrentMediaItemLive) player.seekToDefaultPosition()
+            player.play()
+        }
     }
 
     override fun onDestroy() {

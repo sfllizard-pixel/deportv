@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.tv.material3.MaterialTheme
@@ -22,6 +23,8 @@ class MainActivity : ComponentActivity() {
                 val ctx = LocalContext.current
                 var picking by remember { mutableStateOf<SportEvent?>(null) }
                 var updateDismissed by remember { mutableStateOf<String?>(null) }
+                // Se conserva la posición de la portada al ir y volver de otras pantallas
+                val homeList = rememberLazyListState()
                 val open: (SportEvent) -> Unit = { e ->
                     if (e.channels.size == 1) play(ctx, vm.settings, e, e.channels.first()) else picking = e
                 }
@@ -30,7 +33,7 @@ class MainActivity : ComponentActivity() {
                 }
                 when (vm.screen) {
                     Screen.SETUP -> SetupScreen(vm)
-                    Screen.HOME -> HomeScreen(vm, open)
+                    Screen.HOME -> HomeScreen(vm, homeList, open)
                     Screen.GUIDE -> GuideScreen(vm, open)
                     Screen.SETTINGS -> SettingsScreen(vm)
                 }

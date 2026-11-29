@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -37,14 +39,19 @@ fun GuideScreen(vm: AppViewModel, onEvent: (SportEvent) -> Unit) {
     var filter by remember { mutableStateOf(Filter.TODO) }
     var showReplays by remember { mutableStateOf(false) }
     val dayFmt = remember { SimpleDateFormat("EEEE d", Locale("es", "ES")) }
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
 
-    val list = vm.events
-        .filter { dayIndex(it.start, now).coerceAtLeast(0) == day || (day == 0 && it.isLive(now)) }
-        .filter { filter.sports == null || it.sport in filter.sports!! }
-        .filter { showReplays || !it.isReplay }
-        .filter { it.stop > now || day > 0 }
-        .distinctBy { it.key }
-        .sortedWith(compareBy({ it.start }, { -it.score }))
+    val events = vm.events
+    val list = remember(events, now, day, filter, showReplays) {
+        events
+            .filter { dayIndex(it.start, now).coerceAtLeast(0) == day || (day == 0 && it.isLive(now)) }
+            .filter { f -> filter.sports.let { it == null || f.sport in it } }
+            .filter { showReplays || !it.isReplay }
+            .filter { it.stop > now || day > 0 }
+            .distinctBy { it.key }
+            .sortedWith(compareBy({ it.start }, { -it.score }))
+    }
 
     Column(Modifier.fillMaxSize().background(Bg).padding(horizontal = 48.dp, vertical = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -59,7 +66,7 @@ fun GuideScreen(vm: AppViewModel, onEvent: (SportEvent) -> Unit) {
                     0 -> "Hoy"; 1 -> "Mañana"
                     else -> dayFmt.format(Date(now + d * 86_400_000L)).replaceFirstChar { it.uppercase() }
                 }
-                Chip(label, day == d) { day = d }
+                Chip(label, day == d, if (d == 0) Modifier.focusRequester(firstFocus) else Modifier) { day = d }
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -79,9 +86,9 @@ fun GuideScreen(vm: AppViewModel, onEvent: (SportEvent) -> Unit) {
 }
 
 @Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun Chip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
-        onClick = onClick,
+        onClick = onClick, modifier = modifier,
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(20.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (selected) Accent.copy(alpha = .35f) else Color(0xFF1E262F),

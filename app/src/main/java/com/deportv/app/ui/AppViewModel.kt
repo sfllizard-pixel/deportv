@@ -11,8 +11,10 @@ import com.deportv.app.data.Repository
 import com.deportv.app.data.Settings
 import com.deportv.app.data.SportEvent
 import com.deportv.app.update.Updater
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class Screen { SETUP, HOME, GUIDE, SETTINGS }
 
@@ -30,6 +32,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var error by mutableStateOf<String?>(null)
     var now by mutableStateOf(System.currentTimeMillis())
         private set
+    var tvApps by mutableStateOf<List<TvApp>>(emptyList())
+        private set
+    /** Evento de portada que ya recibió el foco inicial (para no robar el foco al volver). */
+    var heroFocusedKey: String? = null
+    /** Botón de la portada al que devolver el foco al volver atrás. */
+    var returnFocus: Screen? = null
 
     init {
         viewModelScope.launch {
@@ -37,13 +45,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (settings.config != null && (events.isEmpty() || now - settings.lastRefresh > 3 * 3600_000L)) refresh()
         }
         checkUpdate()
-        // Reloj + recálculo de "en directo" cada minuto
+        // Reloj + recálculo de "en directo" cada minuto (fuera del hilo de la interfaz)
         viewModelScope.launch {
             while (true) {
                 delay(60_000)
-                now = System.currentTimeMillis()
-                events = EventBuilder.rescore(events, settings.favoriteList, now)
+                reorder(force = true)
             }
+        }
+        // Apps instaladas (fila "Aplicaciones"): se cargan una sola vez en segundo plano
+        viewModelScope.launch {
+            tvApps = withContext(Dispatchers.IO) { runCatching { loadTvApps(app) }.getOrDefault(emptyList()) }
         }
     }
 
@@ -106,7 +117,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun reorder() {
-        events = EventBuilder.rescore(events, settings.favoriteList, System.currentTimeMillis())
+    private var lastReorder = 0L
+
+    /**
+     * Recalcula el orden en segundo plano. Al volver a la app (onResume) solo se hace si ha
+     * pasado más de medio minuto: volver atrás no debe hacer trabajo pesado.
+     */
+    fun reorder(force: Boolean = false) {
+        val t = System.currentTimeMillis()
+        if (!force && t - lastReorder < 30_000) return
+        lastReorder = t
+        val current = events
+        val favs = settings.favoriteList
+        viewModelScope.launch {
+            val sorted = withContext(Dispatchers.Default) { EventBuilder.rescore(current, favs, t) }
+            if (events === current) events = sorted
+            now = t
+        }
     }
 }
