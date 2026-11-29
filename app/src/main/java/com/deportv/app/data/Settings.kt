@@ -42,6 +42,10 @@ class Settings(ctx: Context) {
         get() = p.getLong("last", 0)
         set(v) = p.edit().putLong("last", v).apply()
 
+    var lastCrests: Long
+        get() = p.getLong("lastCrests", 0)
+        set(v) = p.edit().putLong("lastCrests", v).apply()
+
     var lastChannelsRefresh: Long
         get() = p.getLong("lastCh", 0)
         set(v) = p.edit().putLong("lastCh", v).apply()

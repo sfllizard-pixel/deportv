@@ -20,6 +20,7 @@ class Repository(private val ctx: Context, val settings: Settings) {
     private val cacheFile = File(ctx.filesDir, "events.json")
     private val catsFile = File(ctx.filesDir, "categories.json")
     private val channelsFile = File(ctx.filesDir, "channels.json")
+    private val crestsFile = File(ctx.filesDir, "crests.json")
 
     data class RefreshResult(val events: List<SportEvent>, val channelCount: Int, val usedFallback: Boolean)
 
@@ -108,6 +109,36 @@ class Repository(private val ctx: Context, val settings: Settings) {
         val arr = JSONArray(channelsFile.readText())
         (0 until arr.length()).map { channelFromJson(arr.getJSONObject(it)) }
     } catch (e: Exception) { emptyList() }
+
+    // ---------- Escudos ----------
+
+    fun cachedCrests(): CrestIndex = try {
+        if (crestsFile.exists()) CrestIndex.fromJson(crestsFile.readText()) else CrestIndex.EMPTY
+    } catch (e: Exception) { CrestIndex.EMPTY }
+
+    fun crestsAreStale(now: Long = System.currentTimeMillis()) =
+        !crestsFile.exists() || now - settings.lastCrests > 7 * 24 * 3600_000L
+
+    /** Descarga las listas de equipos (una petición por liga) y guarda el índice. */
+    suspend fun refreshCrests(): CrestIndex = withContext(Dispatchers.IO) {
+        val http = okhttp3.OkHttpClient.Builder()
+            .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS).build()
+        val bodies = CrestIndex.LEAGUES.mapNotNull { l ->
+            try {
+                val req = okhttp3.Request.Builder()
+                    .url("https://site.api.espn.com/apis/site/v2/sports/soccer/$l/teams")
+                    .header("User-Agent", XtreamClient.UA).build()
+                http.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
+            } catch (e: Exception) { null }
+        }
+        val idx = CrestIndex.build(bodies)
+        if (idx.size > 0) {
+            crestsFile.writeAtomic(idx.toJson())
+            settings.lastCrests = System.currentTimeMillis()
+        }
+        idx
+    }
 
     /** "Ahora" y "Después" de un canal (para la lista de canales). Petición pequeña, bajo demanda. */
     suspend fun nowNext(ch: Channel): List<Program> {

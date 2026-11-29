@@ -1,5 +1,5 @@
 {
-  "version": "0.5.1",
-  "apk": "DeporTV-0.5.1.apk",
-  "notes": "Corrección:\n- Arreglado el cierre de la app al pasar de las categorías a los canales\n- Al volver de los canales (←) vuelves a la categoría elegida\n- Si alguna vez la app se cierra por un error, al abrirla te enseñará el motivo para poder arreglarlo"
+  "version": "0.6.0",
+  "apk": "DeporTV-0.6.0.apk",
+  "notes": "Novedades:\n- Escudos de los equipos en la portada: en las tarjetas y en grande en el evento destacado\n- LaLiga, Hypermotion, Champions, Europa League, Premier, Serie A, Bundesliga, Ligue 1 y más\n- Los escudos se guardan en la tele y se renuevan una vez por semana"
 }

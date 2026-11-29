@@ -36,6 +36,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var tvApps by mutableStateOf<List<TvApp>>(emptyList())
         private set
+    /** Escudos de equipos (se descargan 1 vez por semana y se guardan). */
+    var crests by mutableStateOf(com.deportv.app.data.CrestIndex.EMPTY)
+        private set
+
     /** Lista completa de canales, guardada en la tele (no se descarga al entrar). */
     var channels by mutableStateOf<List<Channel>>(emptyList())
         private set
@@ -106,6 +110,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (settings.config != null && repo.epgIsStale()) refresh(silent = events.isNotEmpty())
         }
         RefreshWorker.schedule(app)
+        viewModelScope.launch {
+            crests = withContext(Dispatchers.IO) { repo.cachedCrests() }
+            if (repo.crestsAreStale()) runCatching { repo.refreshCrests() }.getOrNull()?.let { if (it.size > 0) crests = it }
+        }
         checkUpdate()
         // Reloj + recálculo de "en directo" cada minuto (fuera del hilo de la interfaz)
         viewModelScope.launch {

@@ -33,6 +33,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.*
 import coil.compose.AsyncImage
 import com.deportv.app.data.Channel
+import com.deportv.app.data.CrestIndex
 import com.deportv.app.data.Settings
 import com.deportv.app.data.Sport
 import com.deportv.app.data.SportEvent
@@ -75,14 +76,8 @@ fun whenLabel(e: SportEvent, now: Long): String = when {
     else -> dayFmt.format(Date(e.start)).replaceFirstChar { it.uppercase() } + " " + hour(e.start)
 }
 
-/** Separa "Real Madrid - Barcelona" en dos líneas si es un partido. */
-fun splitTeams(title: String): Pair<String, String>? {
-    val clean = title.replace(Regex("\\((directo|en directo|d|live)\\)", RegexOption.IGNORE_CASE), "").trim()
-    val parts = clean.split(Regex("\\s(-|vs\\.?|–)\\s", RegexOption.IGNORE_CASE))
-    if (parts.size != 2) return null
-    val a = parts[0].substringAfterLast(":").trim()
-    return a to parts[1].trim()
-}
+/** Separa "Real Madrid - Barcelona" en dos equipos si es un partido. */
+fun splitTeams(title: String): Pair<String, String>? = com.deportv.app.data.splitMatch(title)
 
 fun play(ctx: Context, settings: Settings, event: SportEvent, channel: Channel) {
     val cfg = settings.config ?: return
@@ -129,7 +124,7 @@ fun playChannelList(ctx: Context, settings: Settings, list: List<Channel>, index
 }
 
 @Composable
-fun EventCard(e: SportEvent, now: Long, width: Int = 300, height: Int = 170, onClick: () -> Unit) {
+fun EventCard(e: SportEvent, now: Long, crests: CrestIndex = CrestIndex.EMPTY, width: Int = 300, height: Int = 170, onClick: () -> Unit) {
     val live = e.isLive(now)
     Card(
         onClick = onClick,
@@ -145,11 +140,12 @@ fun EventCard(e: SportEvent, now: Long, width: Int = 300, height: Int = 170, onC
             Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Text((e.competition ?: e.sport.label).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.sp, color = Color.White.copy(alpha = .8f), maxLines = 1)
-                val teams = splitTeams(e.title)
+                val teams = remember(e.title) { splitTeams(e.title) }
                 if (teams != null) {
-                    Column {
-                        Text(teams.first, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(teams.second, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val logos = rememberCrests(e, teams, crests)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TeamLine(teams.first, logos.first)
+                        TeamLine(teams.second, logos.second)
                     }
                 } else {
                     Text(e.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -161,6 +157,25 @@ fun EventCard(e: SportEvent, now: Long, width: Int = 300, height: Int = 170, onC
                 }
             }
         }
+    }
+}
+
+/** Escudos de los dos equipos (solo fútbol); se calculan una vez por evento. */
+@Composable
+fun rememberCrests(e: SportEvent, teams: Pair<String, String>, crests: CrestIndex): Pair<String?, String?> =
+    remember(e.key, crests) {
+        if (e.sport != Sport.FUTBOL || crests.size == 0) null to null
+        else crests.find(teams.first) to crests.find(teams.second)
+    }
+
+@Composable
+private fun TeamLine(name: String, crest: String?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (crest != null) {
+            AsyncImage(crest, null, Modifier.size(28.dp), contentScale = ContentScale.Fit)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

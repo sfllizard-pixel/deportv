@@ -13,6 +13,7 @@ La primera vez tarda un poco, porque descarga la lista de canales y la guía. De
 ## Uso
 - **Portada**: el evento más importante en grande y debajo varias filas: En directo, Fútbol hoy, Motor, Mañana, Otros deportes y Aplicaciones.
 - **Canales**: lista estilo IPTV clásico, con las categorías a la izquierda y los canales a la derecha mostrando lo que echan ahora y después. En el reproductor, ▲▼ hace zapping dentro de la categoría. Mantén pulsado OK sobre un canal para añadirlo a ★ Favoritos; tus favoritos salen también en la portada.
+- **Escudos**: en los partidos de fútbol, la portada muestra los escudos de los dos equipos. Salen de las listas públicas de equipos de ESPN (LaLiga, Hypermotion, Champions, Europa y Conference League, Premier, Serie A, Bundesliga, Ligue 1, Portugal, Países Bajos, Arabia Saudí y Copa del Rey); se guardan en la tele y se renuevan una vez por semana. Si un nombre del EPG no se reconoce, la tarjeta sale sin escudo en vez de con uno equivocado.
 - **Programación**: parrilla de hoy y los 3 días siguientes, con filtros por deporte.
 - **Reproductor**: ▲▼ cambia entre los canales que emiten el evento (FHD, 4K, otro operador). OK muestra la información. Si un canal falla, la app prueba primero en HLS y después salta sola al siguiente canal.
 - **Ajustes**:

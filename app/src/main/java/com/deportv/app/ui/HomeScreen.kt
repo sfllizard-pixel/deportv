@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.*
 import coil.compose.AsyncImage
 import com.deportv.app.data.Channel
+import com.deportv.app.data.CrestIndex
 import com.deportv.app.data.Sport
 import com.deportv.app.data.SportEvent
 
@@ -102,7 +103,7 @@ fun HomeScreen(vm: AppViewModel, listState: LazyListState = rememberLazyListStat
     LazyColumn(Modifier.fillMaxSize().background(Bg), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
         item(key = "top") { TopBar(vm, channelsFocus, guideFocus, settingsFocus) }
         if (hero != null) item(key = "hero") {
-            Hero(hero, now, Modifier.focusRequester(heroFocus)) { onEvent(hero) }
+            Hero(hero, now, vm.crests, Modifier.focusRequester(heroFocus)) { onEvent(hero) }
             // Solo se enfoca la primera vez (o si cambia el evento principal), no al volver
             LaunchedEffect(hero.key) {
                 if (vm.heroFocusedKey != hero.key) { vm.heroFocusedKey = hero.key; runCatching { heroFocus.requestFocus() } }
@@ -119,12 +120,12 @@ fun HomeScreen(vm: AppViewModel, listState: LazyListState = rememberLazyListStat
                 )
             }
         }
-        if (live.size > 1 || (live.size == 1 && live.first() != hero)) item(key = "live") { Row_("🔴 En directo ahora", live, now, onEvent) }
+        if (live.size > 1 || (live.size == 1 && live.first() != hero)) item(key = "live") { Row_("🔴 En directo ahora", live, now, vm.crests, onEvent) }
         if (favChannels.isNotEmpty()) item(key = "favs") { FavRow(vm, favChannels, now) }
-        if (futbolHoy.isNotEmpty()) item(key = "futbol") { Row_("⚽ Fútbol hoy", futbolHoy, now, onEvent) }
-        if (motor.isNotEmpty()) item(key = "motor") { Row_("🏁 Motor: F1 y MotoGP", motor, now, onEvent) }
-        if (tomorrow.isNotEmpty()) item(key = "manana") { Row_("📅 Mañana", tomorrow, now, onEvent) }
-        if (others.isNotEmpty()) item(key = "otros") { Row_("🏆 Otros deportes hoy", others, now, onEvent) }
+        if (futbolHoy.isNotEmpty()) item(key = "futbol") { Row_("⚽ Fútbol hoy", futbolHoy, now, vm.crests, onEvent) }
+        if (motor.isNotEmpty()) item(key = "motor") { Row_("🏁 Motor: F1 y MotoGP", motor, now, vm.crests, onEvent) }
+        if (tomorrow.isNotEmpty()) item(key = "manana") { Row_("📅 Mañana", tomorrow, now, vm.crests, onEvent) }
+        if (others.isNotEmpty()) item(key = "otros") { Row_("🏆 Otros deportes hoy", others, now, vm.crests, onEvent) }
         if (apps.isNotEmpty()) item(key = "apps") { AppsRow(apps) }
     }
 }
@@ -151,27 +152,38 @@ private fun TopBar(vm: AppViewModel, channelsFocus: FocusRequester, guideFocus: 
 }
 
 @Composable
-private fun Hero(e: SportEvent, now: Long, modifier: Modifier, onClick: () -> Unit) {
+private fun Hero(e: SportEvent, now: Long, crests: CrestIndex, modifier: Modifier, onClick: () -> Unit) {
+    val teams = remember(e.title) { splitTeams(e.title) }
+    val logos = if (teams != null) rememberCrests(e, teams, crests) else null to null
+    val bothCrests = logos.first != null && logos.second != null
     Card(
         onClick = onClick,
         modifier = modifier.padding(horizontal = 48.dp).fillMaxWidth().height(250.dp),
         scale = CardDefaults.scale(focusedScale = 1.02f),
         border = CardDefaults.border(focusedBorder = Border(androidx.compose.foundation.BorderStroke(3.dp, Color.White)))
     ) {
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(sportColors(e.sport)))) {
-            e.channels.firstOrNull()?.logo?.let {
+        val bg = remember(e.sport) { Brush.horizontalGradient(sportColors(e.sport)) }
+        Box(Modifier.fillMaxSize().background(bg)) {
+            if (bothCrests) {
+                // Escudos grandes: local · VS · visitante
+                Row(Modifier.align(Alignment.CenterEnd).padding(end = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AsyncImage(logos.first, teams!!.first, Modifier.size(120.dp), contentScale = ContentScale.Fit)
+                    Text("VS", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Color.White.copy(alpha = .6f),
+                        modifier = Modifier.padding(horizontal = 22.dp))
+                    AsyncImage(logos.second, teams.second, Modifier.size(120.dp), contentScale = ContentScale.Fit)
+                }
+            } else e.channels.firstOrNull()?.logo?.let {
                 AsyncImage(it, null, Modifier.align(Alignment.CenterEnd).padding(40.dp).size(220.dp, 130.dp), contentScale = ContentScale.Fit, alpha = .9f)
             }
             Column(Modifier.fillMaxHeight().padding(32.dp), verticalArrangement = Arrangement.Center) {
-                Text("${sportIcon(e.sport)}  ${(e.competition ?: e.sport.label).uppercase()}", color = Color.White.copy(alpha = .85f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text((e.competition ?: e.sport.label).uppercase(), color = Color.White.copy(alpha = .85f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
                 Spacer(Modifier.height(8.dp))
-                val teams = splitTeams(e.title)
-                Text(teams?.let { "${it.first}  vs  ${it.second}" } ?: e.title, color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(.7f))
+                Text(teams?.let { "${it.first}  vs  ${it.second}" } ?: e.title, color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(if (bothCrests) .55f else .7f))
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (e.isLive(now)) LiveBadge() else Text(whenLabel(e, now), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(16.dp))
-                    Text(e.channels.joinToString(" · ") { it.name }.take(80), color = Color.White.copy(alpha = .75f), fontSize = 15.sp, maxLines = 1)
+                    Text(e.channels.joinToString(" · ") { it.name }.take(80), color = Color.White.copy(alpha = .75f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth(if (bothCrests) .5f else .65f))
                 }
                 Spacer(Modifier.height(10.dp))
                 Text("Pulsa OK para ver", color = Color.White.copy(alpha = .55f), fontSize = 13.sp)
@@ -181,11 +193,11 @@ private fun Hero(e: SportEvent, now: Long, modifier: Modifier, onClick: () -> Un
 }
 
 @Composable
-private fun Row_(title: String, events: List<SportEvent>, now: Long, onEvent: (SportEvent) -> Unit) {
+private fun Row_(title: String, events: List<SportEvent>, now: Long, crests: CrestIndex, onEvent: (SportEvent) -> Unit) {
     Column(Modifier.padding(top = 28.dp)) {
         Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 48.dp, bottom = 10.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            items(events, key = { it.key }) { e -> EventCard(e, now) { onEvent(e) } }
+            items(events, key = { it.key }) { e -> EventCard(e, now, crests) { onEvent(e) } }
         }
     }
 }

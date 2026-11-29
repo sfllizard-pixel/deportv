@@ -16,6 +16,7 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         val settings = Settings(applicationContext)
         if (settings.config == null) return Result.success()
         val repo = Repository(applicationContext, settings)
+        if (repo.crestsAreStale()) runCatching { repo.refreshCrests() }
         if (!repo.epgIsStale()) return Result.success()
         return try {
             repo.refresh()
