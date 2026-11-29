@@ -1,5 +1,5 @@
 {
-  "version": "0.4.0",
-  "apk": "DeporTV-0.4.0.apk",
-  "notes": "Novedades:\n- Nueva pantalla Canales: categorías y canales en lista, con lo que echan ahora y después\n- Zapping con ▲▼ dentro de la categoría\n- Ya no descarga los canales al entrar: abre al instante con lo guardado\n- La guía se actualiza sola en segundo plano (cada 12 h, configurable en Ajustes)"
+  "version": "0.5.0",
+  "apk": "DeporTV-0.5.0.apk",
+  "notes": "Novedades:\n- Canales favoritos: mantén OK sobre un canal para añadirlo. Salen en ★ Favoritos y en la portada\n- Menús más fluidos: al mantener pulsada una flecha ya no se acumulan movimientos\n- La lista de canales cambia cuando te paras en una categoría, no en cada paso\n- Los logos se guardan en la tele y no se vuelven a descargar\n- Al volver a una fila de la portada, vuelves a la tarjeta donde estabas"
 }

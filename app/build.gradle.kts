@@ -20,8 +20,8 @@ android {
         applicationId = "com.deportv.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
         // Repo público de GitHub donde se publican las releases con el APK
         buildConfigField("String", "UPDATE_REPO", "\"sfllizard-pixel/deportv\"")
     }

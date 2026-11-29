@@ -40,13 +40,53 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var channels by mutableStateOf<List<Channel>>(emptyList())
         private set
     /** Ahora/Después por canal (se pide bajo demanda en la lista de canales). */
-    val nowNextCache = androidx.compose.runtime.mutableStateMapOf<Int, List<com.deportv.app.data.Program>>()
+    // ---------- Canales favoritos ----------
+    var favoriteIds by mutableStateOf(settings.favoriteChannels)
+        private set
+
+    /** Canales favoritos en orden (los que siguen existiendo en tu lista). */
+    val favoriteChannels: List<Channel>
+        get() {
+            val byId = channelsById
+            return favoriteIds.mapNotNull { byId[it] }
+        }
+    private var byIdSource: List<Channel>? = null
+    private var byIdCache: Map<Int, Channel> = emptyMap()
+    private val channelsById: Map<Int, Channel>
+        get() {
+            if (byIdSource !== channels) { byIdCache = channels.associateBy { it.streamId }; byIdSource = channels }
+            return byIdCache
+        }
+
+    /** @return true si ha quedado como favorito */
+    fun toggleFavorite(ch: Channel): Boolean {
+        val cur = favoriteIds
+        val added = ch.streamId !in cur
+        favoriteIds = if (added) cur + ch.streamId else cur - ch.streamId
+        settings.favoriteChannels = favoriteIds
+        return added
+    }
+
+    // Un estado por canal: al llegar el "ahora" de un canal solo se redibuja su fila, no toda la lista
+    private val nowNextStates = HashMap<Int, androidx.compose.runtime.MutableState<List<com.deportv.app.data.Program>?>>()
     private val nowNextLoading = HashSet<Int>()
+
+    fun nowNext(streamId: Int): androidx.compose.runtime.State<List<com.deportv.app.data.Program>?> =
+        nowNextStates.getOrPut(streamId) { mutableStateOf(null) }
+
+    /** Pide el ahora/después solo si no lo tenemos o ya ha terminado lo que había. */
+    fun ensureNowNext(ch: Channel) {
+        val cur = nowNextStates[ch.streamId]?.value
+        if (cur == null || cur.none { System.currentTimeMillis() < it.stop }) loadNowNext(ch)
+    }
 
     fun loadNowNext(ch: Channel) {
         if (!nowNextLoading.add(ch.streamId)) return
         viewModelScope.launch {
-            try { nowNextCache[ch.streamId] = repo.nowNext(ch) } finally { nowNextLoading.remove(ch.streamId) }
+            try {
+                val r = repo.nowNext(ch)
+                nowNextStates.getOrPut(ch.streamId) { mutableStateOf(null) }.value = r
+            } finally { nowNextLoading.remove(ch.streamId) }
         }
     }
 

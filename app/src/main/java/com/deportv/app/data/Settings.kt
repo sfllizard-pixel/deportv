@@ -51,6 +51,11 @@ class Settings(ctx: Context) {
         get() = p.getInt("autoH", 12)
         set(v) = p.edit().putInt("autoH", v).apply()
 
+    /** Canales favoritos (ids de stream, en el orden en que se añadieron). */
+    var favoriteChannels: List<Int>
+        get() = (p.getString("favCh", "") ?: "").split(',').mapNotNull { it.trim().toIntOrNull() }
+        set(v) = p.edit().putString("favCh", v.joinToString(",")).apply()
+
     /** Última categoría abierta en la lista de canales. */
     var lastCategory: String?
         get() = p.getString("lastCat", null)

@@ -137,12 +137,14 @@ fun EventCard(e: SportEvent, now: Long, width: Int = 300, height: Int = 170, onC
         scale = CardDefaults.scale(focusedScale = 1.08f),
         border = CardDefaults.border(focusedBorder = Border(androidx.compose.foundation.BorderStroke(3.dp, Color.White)))
     ) {
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(sportColors(e.sport)))) {
+        val bg = remember(e.sport) { Brush.linearGradient(sportColors(e.sport)) }
+        Box(Modifier.fillMaxSize().background(bg)) {
             e.channels.firstOrNull()?.logo?.let {
                 AsyncImage(it, null, Modifier.align(Alignment.TopEnd).padding(10.dp).size(56.dp, 34.dp), contentScale = ContentScale.Fit)
             }
             Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Text("${sportIcon(e.sport)}  ${e.competition ?: e.sport.label}", fontSize = 13.sp, color = Color.White.copy(alpha = .85f), maxLines = 1)
+                Text((e.competition ?: e.sport.label).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp, color = Color.White.copy(alpha = .8f), maxLines = 1)
                 val teams = splitTeams(e.title)
                 if (teams != null) {
                     Column {

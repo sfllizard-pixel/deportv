@@ -1,6 +1,7 @@
 package com.deportv.app
 
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -12,6 +13,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 import com.deportv.app.data.SportEvent
 import com.deportv.app.ui.*
+
+private val DPAD = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -47,6 +50,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private var lastRepeat = 0L
+
+    /**
+     * Al mantener pulsada una flecha, el mando manda ~20 pulsaciones por segundo y la Mi Box
+     * no llega a dibujarlas todas: se acumulan y la lista "va a tirones" y sigue moviéndose al
+     * soltar. Dejamos pasar como mucho una cada 110 ms para que el desplazamiento sea suave.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0 && event.keyCode in DPAD) {
+            val t = event.eventTime
+            if (t - lastRepeat < 110) return true
+            lastRepeat = t
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onResume() {

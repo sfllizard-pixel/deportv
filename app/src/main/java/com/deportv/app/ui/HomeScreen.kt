@@ -10,10 +10,13 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -25,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.*
 import coil.compose.AsyncImage
+import com.deportv.app.data.Channel
 import com.deportv.app.data.Sport
 import com.deportv.app.data.SportEvent
 
@@ -77,6 +81,9 @@ fun HomeScreen(vm: AppViewModel, listState: LazyListState = rememberLazyListStat
     val motor = rows.motor
     val tomorrow = rows.tomorrow
     val others = rows.others
+    val favIds = vm.favoriteIds
+    val favChannels = remember(favIds, vm.channels) { vm.favoriteChannels }
+    LaunchedEffect(favChannels, now / 600_000) { favChannels.forEach { vm.ensureNowNext(it) } }
 
     val heroFocus = remember { FocusRequester() }
     val guideFocus = remember { FocusRequester() }
@@ -115,6 +122,7 @@ fun HomeScreen(vm: AppViewModel, listState: LazyListState = rememberLazyListStat
             }
         }
         if (live.size > 1 || (live.size == 1 && live.first() != hero)) item(key = "live") { Row_("🔴 En directo ahora", live, now, onEvent) }
+        if (favChannels.isNotEmpty()) item(key = "favs") { FavRow(vm, favChannels, now) }
         if (futbolHoy.isNotEmpty()) item(key = "futbol") { Row_("⚽ Fútbol hoy", futbolHoy, now, onEvent) }
         if (motor.isNotEmpty()) item(key = "motor") { Row_("🏁 Motor: F1 y MotoGP", motor, now, onEvent) }
         if (tomorrow.isNotEmpty()) item(key = "manana") { Row_("📅 Mañana", tomorrow, now, onEvent) }
@@ -174,12 +182,44 @@ private fun Hero(e: SportEvent, now: Long, modifier: Modifier, onClick: () -> Un
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Row_(title: String, events: List<SportEvent>, now: Long, onEvent: (SportEvent) -> Unit) {
     Column(Modifier.padding(top = 28.dp)) {
         Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 48.dp, bottom = 10.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        LazyRow(Modifier.focusRestorer(), contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             items(events, key = { it.key }) { e -> EventCard(e, now) { onEvent(e) } }
+        }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun FavRow(vm: AppViewModel, favs: List<Channel>, now: Long) {
+    val ctx = LocalContext.current
+    Column(Modifier.padding(top = 28.dp)) {
+        Text("★ Tus canales", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFD54F), modifier = Modifier.padding(start = 48.dp, bottom = 10.dp))
+        LazyRow(Modifier.focusRestorer(), contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            itemsIndexed(favs, key = { _, c -> c.streamId }) { i, ch ->
+                val epg by vm.nowNext(ch.streamId)
+                val cur = epg?.firstOrNull { now in it.start until it.stop }
+                Card(
+                    onClick = { playChannelList(ctx, vm.settings, favs, i) },
+                    modifier = Modifier.size(220.dp, 124.dp),
+                    scale = CardDefaults.scale(focusedScale = 1.08f),
+                    border = CardDefaults.border(focusedBorder = Border(androidx.compose.foundation.BorderStroke(3.dp, Color.White)))
+                ) {
+                    Column(Modifier.fillMaxSize().background(Color(0xFF1A222B)).padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                        Box(Modifier.fillMaxWidth().height(44.dp), contentAlignment = Alignment.CenterStart) {
+                            if (ch.logo != null) AsyncImage(ch.logo, null, Modifier.size(80.dp, 44.dp), contentScale = ContentScale.Fit)
+                        }
+                        Column {
+                            Text(ch.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(cur?.title ?: " ", fontSize = 12.sp, color = Color.White.copy(alpha = .65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -31,6 +31,8 @@ import kotlinx.coroutines.delay
 
 /** Categoría especial con los canales deportivos detectados automáticamente. */
 const val SPORTS_CAT = "__deportes__"
+/** Categoría especial con tus canales favoritos. */
+const val FAV_CAT = "__favoritos__"
 
 data class CatEntry(val id: String, val name: String, val count: Int)
 
@@ -51,13 +53,25 @@ fun ChannelsScreen(vm: AppViewModel) {
     val cats = remember(all) {
         val order = LinkedHashMap<String, String>()
         all.forEach { c -> val id = c.categoryId ?: ""; if (id !in order) order[id] = c.categoryName.ifBlank { "Sin categoría" } }
-        listOf(CatEntry(SPORTS_CAT, "⭐ Deportes", sports.size)) + order.map { (id, name) -> CatEntry(id, name, grouped[id]?.size ?: 0) }
+        listOf(CatEntry(SPORTS_CAT, "🏆 Deportes", sports.size)) + order.map { (id, name) -> CatEntry(id, name, grouped[id]?.size ?: 0) }
     }
 
-    var selected by remember { mutableStateOf(vm.settings.lastCategory?.takeIf { id -> cats.any { it.id == id } } ?: SPORTS_CAT) }
-    val list = remember(selected, all) { if (selected == SPORTS_CAT) sports else grouped[selected].orEmpty() }
+    val favs = vm.favoriteIds
+    val favList = remember(favs, all) { vm.favoriteChannels }
+    val allCats = remember(cats, favList.size) { listOf(CatEntry(FAV_CAT, "★ Favoritos", favList.size)) + cats }
 
-    val catState = rememberLazyListState(initialFirstVisibleItemIndex = cats.indexOfFirst { it.id == selected }.coerceAtLeast(0))
+    var selected by remember { mutableStateOf(vm.settings.lastCategory?.takeIf { id -> id == FAV_CAT || cats.any { it.id == id } }
+        ?: if (vm.favoriteIds.isNotEmpty()) FAV_CAT else SPORTS_CAT) }
+    // Al pasar por las categorías la lista de la derecha cambia cuando te paras (no en cada paso)
+    var focusedCat by remember { mutableStateOf(selected) }
+    LaunchedEffect(focusedCat) {
+        if (focusedCat != selected) { delay(220); selected = focusedCat; vm.settings.lastCategory = focusedCat }
+    }
+    val list = remember(selected, all, favList) {
+        when (selected) { FAV_CAT -> favList; SPORTS_CAT -> sports; else -> grouped[selected].orEmpty() }
+    }
+
+    val catState = rememberLazyListState(initialFirstVisibleItemIndex = allCats.indexOfFirst { it.id == selected }.coerceAtLeast(0))
     val chState = rememberLazyListState()
     val selectedCatFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { selectedCatFocus.requestFocus() } }
@@ -68,7 +82,7 @@ fun ChannelsScreen(vm: AppViewModel) {
             Spacer(Modifier.width(20.dp))
             Text("Canales", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.width(16.dp))
-            Text("${cats.firstOrNull { it.id == selected }?.name ?: ""} · ${list.size} canales",
+            Text("${allCats.firstOrNull { it.id == selected }?.name ?: ""} · ${list.size} canales  ·  Mantén OK para ★ favorito",
                 fontSize = 15.sp, color = Color.White.copy(alpha = .55f), maxLines = 1)
             Spacer(Modifier.weight(1f))
             Text(hour(now), fontSize = 20.sp, color = Color.White)
@@ -84,13 +98,13 @@ fun ChannelsScreen(vm: AppViewModel) {
         Row(Modifier.fillMaxSize()) {
             // ---------- Categorías ----------
             LazyColumn(Modifier.width(270.dp).fillMaxHeight().focusRestorer(), state = catState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                itemsIndexed(cats, key = { _, c -> c.id }) { _, c ->
+                itemsIndexed(allCats, key = { _, c -> c.id }) { _, c ->
                     val isSel = c.id == selected
                     Surface(
-                        onClick = { selected = c.id; vm.settings.lastCategory = c.id },
+                        onClick = { focusedCat = c.id; selected = c.id; vm.settings.lastCategory = c.id },
                         modifier = Modifier.fillMaxWidth()
                             .then(if (isSel) Modifier.focusRequester(selectedCatFocus) else Modifier)
-                            .onFocusChanged { if (it.isFocused && selected != c.id) { selected = c.id; vm.settings.lastCategory = c.id } },
+                            .onFocusChanged { if (it.isFocused) focusedCat = c.id },
                         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
                         colors = ClickableSurfaceDefaults.colors(
                             containerColor = if (isSel) Accent.copy(alpha = .25f) else Color.Transparent,
@@ -108,10 +122,18 @@ fun ChannelsScreen(vm: AppViewModel) {
             Spacer(Modifier.width(16.dp))
 
             // ---------- Canales ----------
+            if (selected == FAV_CAT && list.isEmpty()) {
+                Text("Aún no tienes favoritos.\nEntra en una categoría y mantén pulsado OK sobre un canal para añadirlo.",
+                    color = Color.White.copy(alpha = .6f), fontSize = 17.sp, modifier = Modifier.padding(16.dp))
+            }
             LaunchedEffect(selected) { chState.scrollToItem(0) }
             LazyColumn(Modifier.weight(1f).fillMaxHeight().focusRestorer(), state = chState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(list, key = { _, c -> c.streamId }) { i, ch ->
-                    ChannelRow(vm, ch, i + 1, now) { playChannelList(ctx, vm.settings, list, i) }
+                    ChannelRow(vm, ch, i + 1, now, isFav = ch.streamId in favs,
+                        onLongClick = {
+                            val added = vm.toggleFavorite(ch)
+                            android.widget.Toast.makeText(ctx, if (added) "★ ${ch.name} añadido a favoritos" else "${ch.name} quitado de favoritos", android.widget.Toast.LENGTH_SHORT).show()
+                        }) { playChannelList(ctx, vm.settings, list, i) }
                 }
             }
         }
@@ -119,18 +141,19 @@ fun ChannelsScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun ChannelRow(vm: AppViewModel, ch: Channel, number: Int, now: Long, onClick: () -> Unit) {
+private fun ChannelRow(vm: AppViewModel, ch: Channel, number: Int, now: Long, isFav: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val epg = vm.nowNextCache[ch.streamId]
+    val epg by vm.nowNext(ch.streamId)
 
     // Ahora/Después: se pide solo para el canal enfocado, tras una pausa corta (no al pasar rápido)
     LaunchedEffect(focused) {
-        val stale = epg == null || epg.none { System.currentTimeMillis() < it.stop }
+        val e = epg
+        val stale = e == null || e.none { System.currentTimeMillis() < it.stop }
         if (focused && stale) { delay(350); vm.loadNowNext(ch) }
     }
 
     Surface(
-        onClick = onClick,
+        onClick = onClick, onLongClick = onLongClick,
         modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color(0xFF151C23), focusedContainerColor = Color(0xFF243140)),
@@ -144,8 +167,10 @@ private fun ChannelRow(vm: AppViewModel, ch: Channel, number: Int, now: Long, on
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(ch.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val cur = epg?.firstOrNull { now in it.start until it.stop } ?: epg?.firstOrNull()
+                Text((if (isFav) "★ " else "") + ch.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (isFav) Color(0xFFFFD54F) else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val ep = epg
+                val cur = ep?.firstOrNull { now in it.start until it.stop } ?: ep?.firstOrNull()
                 if (cur != null) {
                     Text("Ahora: ${cur.title}", fontSize = 13.sp, color = Color.White.copy(alpha = .75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (focused) {
@@ -154,11 +179,11 @@ private fun ChannelRow(vm: AppViewModel, ch: Channel, number: Int, now: Long, on
                         Box(Modifier.fillMaxWidth(.6f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF2A333D))) {
                             Box(Modifier.fillMaxWidth(pct).fillMaxHeight().background(Accent))
                         }
-                        val next = epg?.firstOrNull { it.start >= cur.stop }
+                        val next = ep?.firstOrNull { it.start >= cur.stop }
                         if (next != null) Text("Después (${hour(next.start)}): ${next.title}", fontSize = 12.sp,
                             color = Color.White.copy(alpha = .5f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                     }
-                } else if (focused && epg != null) {
+                } else if (focused && ep != null) {
                     Text("Sin guía", fontSize = 12.sp, color = Color.White.copy(alpha = .4f))
                 }
             }
