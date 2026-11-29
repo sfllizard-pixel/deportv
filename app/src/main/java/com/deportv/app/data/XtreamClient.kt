@@ -124,6 +124,20 @@ class XtreamClient(private val cfg: XtreamConfig) {
         }.awaitAll().flatten()
     }
 
+    /** EPG corto de un canal (ahora / después) vía get_short_epg. */
+    suspend fun shortEpg(ch: Channel, limit: Int): List<Program> = withContext(Dispatchers.IO) {
+        val j = JSONObject(get(apiUrl("get_short_epg", mapOf("stream_id" to ch.streamId.toString(), "limit" to limit.toString()))))
+        val list = j.optJSONArray("epg_listings") ?: return@withContext emptyList()
+        val now = System.currentTimeMillis()
+        (0 until list.length()).mapNotNull { i ->
+            val o = list.getJSONObject(i)
+            val start = o.optLong("start_timestamp", 0) * 1000
+            val stop = o.optLong("stop_timestamp", 0) * 1000
+            if (start == 0L || stop < now) return@mapNotNull null
+            Program(ch.epgId ?: "", start, stop, b64(o.optString("title")), b64(o.optString("description")))
+        }.sortedBy { it.start }
+    }
+
     private fun b64(s: String): String = try {
         String(Base64.decode(s, Base64.DEFAULT), Charsets.UTF_8).trim()
     } catch (e: Exception) { s }

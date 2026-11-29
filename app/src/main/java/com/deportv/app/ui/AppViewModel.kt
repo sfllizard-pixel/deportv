@@ -6,17 +6,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.deportv.app.data.Channel
 import com.deportv.app.data.EventBuilder
 import com.deportv.app.data.Repository
 import com.deportv.app.data.Settings
 import com.deportv.app.data.SportEvent
 import com.deportv.app.update.Updater
+import com.deportv.app.work.RefreshWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Screen { SETUP, HOME, GUIDE, SETTINGS }
+enum class Screen { SETUP, HOME, CHANNELS, GUIDE, SETTINGS }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val settings = Settings(app)
@@ -34,16 +36,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var tvApps by mutableStateOf<List<TvApp>>(emptyList())
         private set
+    /** Lista completa de canales, guardada en la tele (no se descarga al entrar). */
+    var channels by mutableStateOf<List<Channel>>(emptyList())
+        private set
+    /** Ahora/Después por canal (se pide bajo demanda en la lista de canales). */
+    val nowNextCache = androidx.compose.runtime.mutableStateMapOf<Int, List<com.deportv.app.data.Program>>()
+    private val nowNextLoading = HashSet<Int>()
+
+    fun loadNowNext(ch: Channel) {
+        if (!nowNextLoading.add(ch.streamId)) return
+        viewModelScope.launch {
+            try { nowNextCache[ch.streamId] = repo.nowNext(ch) } finally { nowNextLoading.remove(ch.streamId) }
+        }
+    }
+
+    /** Momento de la guía que tenemos cargada (para notar si la tarea en 2º plano trajo otra). */
+    private var loadedRefresh = 0L
     /** Evento de portada que ya recibió el foco inicial (para no robar el foco al volver). */
     var heroFocusedKey: String? = null
     /** Botón de la portada al que devolver el foco al volver atrás. */
     var returnFocus: Screen? = null
 
     init {
+        // Apertura instantánea: lo guardado primero; solo se descarga si toca (o si no hay nada)
         viewModelScope.launch {
+            loadedRefresh = settings.lastRefresh
             events = repo.cached()
-            if (settings.config != null && (events.isEmpty() || now - settings.lastRefresh > 3 * 3600_000L)) refresh()
+            channels = withContext(Dispatchers.IO) { repo.cachedChannels() }
+            if (settings.config != null && repo.epgIsStale()) refresh(silent = events.isNotEmpty())
         }
+        RefreshWorker.schedule(app)
         checkUpdate()
         // Reloj + recálculo de "en directo" cada minuto (fuera del hilo de la interfaz)
         viewModelScope.launch {
@@ -58,23 +80,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refresh() {
+    /**
+     * @param silent true = en segundo plano sin tapar nada (ya hay datos guardados que enseñar)
+     * @param forceChannels true = volver a descargar también la lista de canales
+     */
+    fun refresh(silent: Boolean = false, forceChannels: Boolean = false) {
         if (loading) return
         viewModelScope.launch {
             loading = true; error = null
             try {
-                val r = repo.refresh { progress = it }
+                val r = repo.refresh(forceChannels) { if (!silent) progress = it else progress = "Actualizando guía…" }
                 events = r.events
+                loadedRefresh = settings.lastRefresh
+                channels = withContext(Dispatchers.IO) { repo.cachedChannels() }
                 progress = if (r.events.isEmpty())
                     "No se encontraron eventos en ${r.channelCount} canales. Revisa las categorías en Ajustes."
                 else ""
             } catch (e: Exception) {
-                error = "Error al actualizar: ${e.message}"
+                if (!silent || events.isEmpty()) error = "Error al actualizar: ${e.message}"
+                progress = ""
             } finally {
                 loading = false
                 now = System.currentTimeMillis()
             }
         }
+    }
+
+    /** Al volver a la app: si la tarea en segundo plano trajo guía nueva, cargarla del disco. */
+    fun onAppResumed() {
+        if (!loading && settings.lastRefresh > loadedRefresh) {
+            loadedRefresh = settings.lastRefresh
+            viewModelScope.launch {
+                events = repo.cached()
+                channels = withContext(Dispatchers.IO) { repo.cachedChannels() }
+                now = System.currentTimeMillis()
+            }
+        } else reorder()
     }
 
     // ---------- Actualizaciones ----------

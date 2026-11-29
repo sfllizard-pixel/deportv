@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
                 when (vm.screen) {
                     Screen.SETUP -> SetupScreen(vm)
                     Screen.HOME -> HomeScreen(vm, homeList, open)
+                    Screen.CHANNELS -> ChannelsScreen(vm)
                     Screen.GUIDE -> GuideScreen(vm, open)
                     Screen.SETTINGS -> SettingsScreen(vm)
                 }
@@ -50,6 +51,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        vm.reorder()
+        vm.onAppResumed()
     }
 }

@@ -104,6 +104,30 @@ fun play(ctx: Context, settings: Settings, event: SportEvent, channel: Channel) 
     }
 }
 
+/** Reproduce un canal de una lista; en el reproductor ▲▼ recorre la lista (zapping). */
+fun playChannelList(ctx: Context, settings: Settings, list: List<Channel>, index: Int) {
+    val cfg = settings.config ?: return
+    val ch = list.getOrNull(index) ?: return
+    if (!settings.internalPlayer) {
+        try {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(cfg.streamUrl(ch.streamId)), "video/*").putExtra("title", ch.name))
+        } catch (e: Exception) {
+            Toast.makeText(ctx, "No hay reproductor externo instalado (instala VLC o MX Player)", Toast.LENGTH_LONG).show()
+        }
+        return
+    }
+    // Ventana de hasta 800 canales alrededor del elegido (límite de tamaño del Intent)
+    val from = (index - 400).coerceAtLeast(0)
+    val window = list.subList(from, (from + 800).coerceAtMost(list.size))
+    ctx.startActivity(Intent(ctx, PlayerActivity::class.java).apply {
+        putExtra(PlayerActivity.EXTRA_TITLE, "")
+        putExtra(PlayerActivity.EXTRA_URLS, window.map { cfg.streamUrl(it.streamId) }.toTypedArray())
+        putExtra(PlayerActivity.EXTRA_NAMES, window.map { it.name }.toTypedArray())
+        putExtra(PlayerActivity.EXTRA_INDEX, index - from)
+        putExtra(PlayerActivity.EXTRA_AUTOSKIP, false)
+    })
+}
+
 @Composable
 fun EventCard(e: SportEvent, now: Long, width: Int = 300, height: Int = 170, onClick: () -> Unit) {
     val live = e.isLive(now)

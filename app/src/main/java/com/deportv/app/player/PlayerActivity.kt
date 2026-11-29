@@ -39,6 +39,9 @@ class PlayerActivity : ComponentActivity() {
         const val EXTRA_TITLE = "title"
         const val EXTRA_URLS = "urls"
         const val EXTRA_NAMES = "names"
+        const val EXTRA_INDEX = "index"
+        /** true (eventos): si un canal falla salta solo al siguiente. false (lista de canales): no. */
+        const val EXTRA_AUTOSKIP = "autoskip"
     }
 
     private lateinit var player: ExoPlayer
@@ -48,6 +51,7 @@ class PlayerActivity : ComponentActivity() {
     private var title = ""
     private var index = 0
     private var failures = 0
+    private var autoSkip = true
     private val handler = Handler(Looper.getMainLooper())
     private val hideOsd = Runnable { osd.animate().alpha(0f).setDuration(400).start() }
 
@@ -57,6 +61,8 @@ class PlayerActivity : ComponentActivity() {
         urls = intent.getStringArrayExtra(EXTRA_URLS) ?: run { finish(); return }
         names = intent.getStringArrayExtra(EXTRA_NAMES) ?: Array(urls.size) { "Canal ${it + 1}" }
         title = intent.getStringExtra(EXTRA_TITLE) ?: ""
+        index = intent.getIntExtra(EXTRA_INDEX, 0).coerceIn(0, urls.size - 1)
+        autoSkip = intent.getBooleanExtra(EXTRA_AUTOSKIP, true)
 
         val http = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
@@ -94,6 +100,9 @@ class PlayerActivity : ComponentActivity() {
                     val cur = urls[index]
                     if (cur.endsWith(".ts")) {
                         urls[index] = cur.removeSuffix(".ts") + ".m3u8"
+                    } else if (!autoSkip) {
+                        Toast.makeText(this@PlayerActivity, "${names[index]} no responde. Prueba otro canal con ▲▼", Toast.LENGTH_LONG).show()
+                        return
                     } else {
                         Toast.makeText(this@PlayerActivity, "${names[index]} no responde, probando otro canal…", Toast.LENGTH_SHORT).show()
                         index = (index + 1) % urls.size
@@ -141,8 +150,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun showOsd() {
-        val extra = if (urls.size > 1) "\n${names[index]}   (▲▼ cambiar canal ${index + 1}/${urls.size})" else "\n${names[index]}"
-        osd.text = title + extra
+        val extra = if (urls.size > 1) "${names[index]}   (▲▼ cambiar canal ${index + 1}/${urls.size})" else names[index]
+        osd.text = if (title.isNotEmpty()) "$title\n$extra" else extra
         osd.alpha = 1f
         handler.removeCallbacks(hideOsd)
         handler.postDelayed(hideOsd, 5000)

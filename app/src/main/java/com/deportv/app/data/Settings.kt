@@ -14,6 +14,8 @@ class Settings(ctx: Context) {
         }
         set(v) {
             p.edit().apply {
+                val changed = v == null || p.getString("server", null) != v.server || p.getString("user", null) != v.username
+                if (changed) { putLong("lastCh", 0); putLong("last", 0) }
                 if (v == null) { remove("server"); remove("user"); remove("pass") }
                 else { putString("server", v.server); putString("user", v.username); putString("pass", v.password); putString("format", v.format) }
             }.apply()
@@ -39,4 +41,18 @@ class Settings(ctx: Context) {
     var lastRefresh: Long
         get() = p.getLong("last", 0)
         set(v) = p.edit().putLong("last", v).apply()
+
+    var lastChannelsRefresh: Long
+        get() = p.getLong("lastCh", 0)
+        set(v) = p.edit().putLong("lastCh", v).apply()
+
+    /** Cada cuántas horas se actualiza la guía sola (0 = solo a mano). */
+    var autoRefreshHours: Int
+        get() = p.getInt("autoH", 12)
+        set(v) = p.edit().putInt("autoH", v).apply()
+
+    /** Última categoría abierta en la lista de canales. */
+    var lastCategory: String?
+        get() = p.getString("lastCat", null)
+        set(v) = p.edit().putString("lastCat", v).apply()
 }

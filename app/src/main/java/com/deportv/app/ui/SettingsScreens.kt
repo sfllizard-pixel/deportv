@@ -79,6 +79,7 @@ fun SettingsScreen(vm: AppViewModel) {
     var fav by remember { mutableStateOf(s.favoriteTeams) }
     var internal by remember { mutableStateOf(s.internalPlayer) }
     var format by remember { mutableStateOf(s.config?.format ?: "ts") }
+    var autoH by remember { mutableIntStateOf(s.autoRefreshHours) }
     var chosen by remember { mutableStateOf(s.categoryIds) }
     val cats = remember { vm.repo.cachedCategories() }
     val autoIds = remember(cats) { cats.filter { EventBuilder.isSportName(it.name) }.map { it.id }.toSet() }
@@ -89,6 +90,7 @@ fun SettingsScreen(vm: AppViewModel) {
 
     val saveAndBack: () -> Unit = {
         s.favoriteTeams = fav; s.internalPlayer = internal; s.categoryIds = chosen
+        if (s.autoRefreshHours != autoH) { s.autoRefreshHours = autoH; com.deportv.app.work.RefreshWorker.schedule(ctx) }
         s.config?.let { s.config = it.copy(format = format) }
         vm.reorder(force = true); vm.screen = Screen.HOME
     }
@@ -121,6 +123,24 @@ fun SettingsScreen(vm: AppViewModel) {
                 Toggle("TS (normal)", format == "ts") { format = "ts" }
                 Toggle("HLS (m3u8)", format == "m3u8") { format = "m3u8" }
                 Text("Cambia a HLS si algún canal no carga", color = Color.White.copy(alpha = .5f), fontSize = 13.sp)
+            }
+        }
+        item {
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Actualizar la guía sola:", color = Color.White, fontSize = 17.sp)
+                    listOf(6 to "Cada 6 h", 12 to "Cada 12 h", 24 to "Cada 24 h", 0 to "Solo a mano").forEach { (h, l) ->
+                        Toggle(l, autoH == h) { autoH = h }
+                    }
+                }
+                Text("Se hace en segundo plano: al abrir DeporTV ya está todo guardado. La lista de canales se renueva como mucho una vez al día.",
+                    color = Color.White.copy(alpha = .5f), fontSize = 13.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(onClick = { vm.refresh(silent = true, forceChannels = true) }, enabled = !vm.loading) {
+                        Text(if (vm.loading) "Actualizando…" else "Recargar lista de canales ahora")
+                    }
+                }
             }
         }
         item {

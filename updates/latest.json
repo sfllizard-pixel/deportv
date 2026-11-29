@@ -1,5 +1,5 @@
 {
-  "version": "0.3.0",
-  "apk": "DeporTV-0.3.0.apk",
-  "notes": "Más fluida:\n- Volver atrás es instantáneo (antes se congelaba)\n- Salir del reproductor ya no se queda pillado\n- Al volver, el foco vuelve al botón que pulsaste\n- La portada recuerda dónde estabas\n- El botón Atrás en Ajustes también guarda"
+  "version": "0.4.0",
+  "apk": "DeporTV-0.4.0.apk",
+  "notes": "Novedades:\n- Nueva pantalla Canales: categorías y canales en lista, con lo que echan ahora y después\n- Zapping con ▲▼ dentro de la categoría\n- Ya no descarga los canales al entrar: abre al instante con lo guardado\n- La guía se actualiza sola en segundo plano (cada 12 h, configurable en Ajustes)"
 }

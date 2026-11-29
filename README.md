@@ -8,10 +8,11 @@ App para Android TV (Xiaomi Mi Box 4K). Lee la API de Xtream Codes de tu IPTV y 
 3. Pasa `DeporTV-0.1.0.apk` a la Mi Box e instálala. Puedes hacerlo con Send Files to TV desde el móvil, con un pendrive o descargándola con Downloader si la subes a GitHub o Drive.
 4. Abre DeporTV y mete el servidor (con el puerto), el usuario y la contraseña, los mismos que en TiviMate.
 
-La primera actualización tarda un poco, porque descarga la guía completa. Después queda guardada y se actualiza sola cada 3 horas al abrir la app.
+La primera vez tarda un poco, porque descarga la lista de canales y la guía. Después todo queda guardado en la tele y la app abre al instante. La guía se actualiza sola en segundo plano (por defecto cada 12 horas; se cambia en Ajustes) y la lista de canales como mucho una vez al día.
 
 ## Uso
 - **Portada**: el evento más importante en grande y debajo varias filas: En directo, Fútbol hoy, Motor, Mañana, Otros deportes y Aplicaciones.
+- **Canales**: lista estilo IPTV clásico, con las categorías a la izquierda y los canales a la derecha mostrando lo que echan ahora y después. En el reproductor, ▲▼ hace zapping dentro de la categoría.
 - **Programación**: parrilla de hoy y los 3 días siguientes, con filtros por deporte.
 - **Reproductor**: ▲▼ cambia entre los canales que emiten el evento (FHD, 4K, otro operador). OK muestra la información. Si un canal falla, la app prueba primero en HLS y después salta sola al siguiente canal.
 - **Ajustes**:

@@ -80,12 +80,14 @@ fun HomeScreen(vm: AppViewModel, listState: LazyListState = rememberLazyListStat
 
     val heroFocus = remember { FocusRequester() }
     val guideFocus = remember { FocusRequester() }
+    val channelsFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
 
     // Al volver de Programación/Ajustes, el foco vuelve al botón que se pulsó
     LaunchedEffect(Unit) {
         when (vm.returnFocus) {
             Screen.GUIDE -> runCatching { guideFocus.requestFocus() }
+            Screen.CHANNELS -> runCatching { channelsFocus.requestFocus() }
             Screen.SETTINGS -> runCatching { settingsFocus.requestFocus() }
             else -> {}
         }
@@ -93,7 +95,7 @@ fun HomeScreen(vm: AppViewModel, listState: LazyListState = rememberLazyListStat
     }
 
     LazyColumn(Modifier.fillMaxSize().background(Bg), state = listState, contentPadding = PaddingValues(bottom = 40.dp)) {
-        item(key = "top") { TopBar(vm, guideFocus, settingsFocus) }
+        item(key = "top") { TopBar(vm, channelsFocus, guideFocus, settingsFocus) }
         if (hero != null) item(key = "hero") {
             Hero(hero, now, Modifier.focusRequester(heroFocus)) { onEvent(hero) }
             // Solo se enfoca la primera vez (o si cambia el evento principal), no al volver
@@ -122,7 +124,7 @@ fun HomeScreen(vm: AppViewModel, listState: LazyListState = rememberLazyListStat
 }
 
 @Composable
-private fun TopBar(vm: AppViewModel, guideFocus: FocusRequester, settingsFocus: FocusRequester) {
+private fun TopBar(vm: AppViewModel, channelsFocus: FocusRequester, guideFocus: FocusRequester, settingsFocus: FocusRequester) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 48.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("DeporTV", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Accent)
         Spacer(Modifier.width(24.dp))
@@ -132,9 +134,11 @@ private fun TopBar(vm: AppViewModel, guideFocus: FocusRequester, settingsFocus: 
             Text(vm.progress, fontSize = 14.sp, color = Color.White.copy(alpha = .6f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
         }
         Spacer(Modifier.weight(1f))
+        Button(onClick = { vm.returnFocus = Screen.CHANNELS; vm.screen = Screen.CHANNELS }, modifier = Modifier.focusRequester(channelsFocus)) { Text("📺 Canales") }
+        Spacer(Modifier.width(12.dp))
         Button(onClick = { vm.returnFocus = Screen.GUIDE; vm.screen = Screen.GUIDE }, modifier = Modifier.focusRequester(guideFocus)) { Text("📋 Programación") }
         Spacer(Modifier.width(12.dp))
-        Button(onClick = { vm.refresh() }, enabled = !vm.loading) { Text(if (vm.loading) "Actualizando…" else "⟳ Actualizar") }
+        Button(onClick = { vm.refresh() }, enabled = !vm.loading) { Text(if (vm.loading) "Actualizando…" else "⟳") }
         Spacer(Modifier.width(12.dp))
         Button(onClick = { vm.returnFocus = Screen.SETTINGS; vm.screen = Screen.SETTINGS }, modifier = Modifier.focusRequester(settingsFocus)) { Text("⚙ Ajustes") }
     }
